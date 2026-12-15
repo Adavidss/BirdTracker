@@ -19,6 +19,10 @@ import type { Hotspot, NotableSighting, SightingsFile } from "@/lib/types";
 // automatically — prefix them by hand. Trailing slash matches trailingSlash:true.
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
+const CARTO_KEY = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim();
+const OSM_CREDIT =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+
 // Fallback view when there are no points yet (matches config.json's center).
 const FALLBACK = { lat: 38.99, lng: -76.94 };
 
@@ -115,20 +119,40 @@ export function BirdMap({
       await import("leaflet.heat");
       if (cancelled || !containerRef.current) return;
 
-      const dark = document.documentElement.classList.contains("dark");
       map = L.map(containerRef.current, { scrollWheelZoom: true }).setView(
         [FALLBACK.lat, FALLBACK.lng],
         11,
       );
-      L.tileLayer(
-        dark
-          ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-        {
-          attribution: '&copy; <a href="https://www.openstreetmap.org/">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+
+      // Unauthenticated CARTO tiles can be valid images with a watermark,
+      // so choose the keyless provider before requesting any tiles.
+      const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: OSM_CREDIT,
+        className: "birdmap-osm",
+        maxZoom: 19,
+      });
+      if (CARTO_KEY) {
+        const cartoUrl = () => {
+          const dark = document.documentElement.classList.contains("dark");
+          const style = dark ? "dark_all" : "light_all";
+          return `https://basemaps.cartocdn.com/${style}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_KEY)}`;
+        };
+        const carto = L.tileLayer(cartoUrl(), {
+          attribution: OSM_CREDIT + ' &copy; <a href="https://carto.com/">CARTO</a>',
           maxZoom: 19,
-        },
-      ).addTo(map);
+        });
+        const theme = new MutationObserver(() => carto.setUrl(cartoUrl()));
+        theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+        carto.once("remove", () => theme.disconnect());
+        carto.once("tileerror", () => {
+          if (!map || cancelled) return;
+          carto.remove();
+          osm.addTo(map);
+        });
+        carto.addTo(map);
+      } else {
+        osm.addTo(map);
+      }
 
       const fitPts: [number, number][] = [];
 

@@ -77,3 +77,18 @@ See the README quickstart. `./start-local.sh --data` refreshes data first
 (needs `.env` with the key); `--offline-data` rebuilds the seasonality files
 from committed history with zero API calls; `prod` serves the real static
 export instead of the dev server.
+
+## Optional CARTO basemap key
+
+Explore and species maps default to [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/)
+without a key. For CARTO light and dark tiles, request a [CARTO Basemaps key](https://www.carto.com/basemaps/apikey/)
+and restrict it to your site's origin (for example, `https://adavidss.github.io`).
+
+In GitHub, open **Settings → Secrets and variables → Actions → Variables**.
+Create a repository variable named `NEXT_PUBLIC_CARTO_API_KEY` with the key,
+then run **Actions → Build & Deploy (static site) → Run workflow**.
+Delete the variable and rebuild to switch back. For local development, set
+the same variable in `frontend/.env.local` and restart Next.js.
+
+The static site exposes this key to browsers. Use only a public basemap key.
+Keep `EBIRD_API_KEY` private and separate.
